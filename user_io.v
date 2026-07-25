@@ -55,6 +55,7 @@ module user_io (
 
 	// connection to sd card emulation
 	input        [31:0] sd_lba,
+	input         [7:0] sd_cnt,
 	input [SD_IMAGES-1:0] sd_rd,
 	input [SD_IMAGES-1:0] sd_wr,
 	output reg          sd_ack = 0,  // ack any transfer
@@ -66,7 +67,7 @@ module user_io (
 	output reg          sd_dout_strobe = 0,
 	input         [7:0] sd_din,
 	output reg          sd_din_strobe = 0,
-	output reg [8+SD_BLKSZ:0] sd_buff_addr,
+	output reg [16+SD_BLKSZ:0] sd_buff_addr,
 
 	output reg [SD_IMAGES-1:0] img_mounted, // rising edge if a new image is mounted
 	output reg   [63:0] img_size,    // size of image in bytes
@@ -154,7 +155,7 @@ always begin
 end
 
 // command byte read by the io controller
-wire [7:0] sd_cmd = { 4'h6, sd_conf, sd_sdhc, sd_wr[drive_sel], sd_rd[drive_sel] };
+wire [7:0] sd_cmd = { 4'h8, sd_conf, sd_sdhc, sd_wr[drive_sel], sd_rd[drive_sel] };
 
 wire spi_sck = SPI_CLK;
 
@@ -288,6 +289,7 @@ endgenerate
 
 always@(posedge spi_sck or posedge SPI_SS_IO) begin : spi_transmitter
 	reg [31:0] sd_lba_r;
+	reg  [7:0] sd_cnt_r;
 	reg  [7:0] drive_sel_r;
 	reg        ps2_kbd_rx_strobeD;
 	reg        ps2_mouse_rx_strobeD;
@@ -334,12 +336,14 @@ always@(posedge spi_sck or posedge SPI_SS_IO) begin : spi_transmitter
 			8'h16: if(byte_cnt == 0) begin
 					spi_byte_out <= sd_cmd;
 					sd_lba_r <= sd_lba;
+					sd_cnt_r <= sd_cnt;
 					drive_sel_r <= 0;
 					drive_sel_r[W:0] <= drive_sel;
 					drive_sel_r[4] <= SD_BLKSZ;
 				end 
 				else if(byte_cnt == 1) spi_byte_out <= drive_sel_r;
 				else if(byte_cnt < 6) spi_byte_out <= sd_lba_r[(5-byte_cnt)<<3 +:8];
+				else spi_byte_out <= sd_cnt_r;
 
 			// reading sd card write data
 			8'h18: spi_byte_out <= sd_din;
@@ -583,10 +587,9 @@ always @(posedge clk_sd) begin : sd_block
 	spi_transfer_endD	<= spi_transfer_end_r;
 	spi_transfer_end	<= spi_transfer_endD;
 
-	if(sd_dout_strobe) begin
-		sd_dout_strobe<= 0;
-		if(~&sd_buff_addr) sd_buff_addr <= sd_buff_addr + 1'b1;
-	end
+	sd_dout_strobe <= 0;
+	if(sd_dout_strobe)
+		sd_buff_addr <= sd_buff_addr + 1'b1;
 
 	sd_din_strobe<= 0;
 	sd_wrD <= sd_wr;
