@@ -113,7 +113,12 @@ module user_io (
 
 	// serial com port
 	input [7:0]         serial_data,
-	input               serial_strobe
+	input               serial_strobe,
+
+	// serial data sent by the io controller, start marks the first byte of a transfer
+	output reg    [7:0] serial_rx_data,
+	output reg          serial_rx_strobe,
+	output reg          serial_rx_start
 );
 
 parameter STRLEN=0; // config string length
@@ -423,6 +428,7 @@ always @(posedge clk_sys) begin : cmd_block
 
 	key_strobe <= 0;
 	mouse_strobe <= 0;
+	serial_rx_strobe <= 0;
 	ps2_kbd_tx_strobe <= 0;
 	ps2_mouse_tx_strobe <= 0;
 	i2c_start <= 0;
@@ -545,6 +551,13 @@ always @(posedge clk_sys) begin : cmd_block
 
 				// status, 64bit version
 				8'h1e: if(abyte_cnt<9) status[(abyte_cnt-1)<<3 +:8] <= spi_byte_in;
+
+				// serial data
+				8'h20: begin
+					serial_rx_data <= spi_byte_in;
+					serial_rx_start <= abyte_cnt == 1;
+					serial_rx_strobe <= 1;
+				end
 
 				// core variant
 				8'h21: core_mod[6:0] <= spi_byte_in[6:0];
